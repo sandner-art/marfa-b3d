@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+env/
+.venv/
+# what a run makes in a job folder
+jobs/*/*.glb
+jobs/*/*.blend*
+jobs/*/tex/
+jobs/*/r[0-9]*.json
+jobs/*/child.json
+jobs/*/*.jpg
+jobs/*/*.png
+# reference pictures are not published here
