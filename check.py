@@ -115,13 +115,14 @@ def contacts(V,by,near):
     return r
 def motion(sc,ms,arm,K=10):
     """parts that only cut into each other while moving, and whether things held together stay together.
-    job.json "holds": [{"name":..., "xyz": a point both bones carry in the rest pose, "bones": [a, b]}]"""
+    job.json "holds": [{"name":..., "xyz": a point both bones carry in the rest pose (or its place(...) in the script), "bones": [a, b]}]"""
     for p in arm.pose.bones: p.matrix_basis.identity()
     if arm.animation_data: arm.animation_data.action=None
     bpy.context.view_layer.update(); V,T=verts(ms); W=owners(ms); tb=W[T[:,0]]; by={}
     for k in np.unique(tb):
         if k: u,i=np.unique(T[tb==k],return_inverse=True); by[k]=(u,i.reshape(-1,3))
-    par={b.name:b.parent.name if b.parent else None for b in arm.data.bones}; near=lambda a,b:par[a]==b or par[b]==a or (par[a] and par[a]==par[b]); rest=contacts(V,by,near); H=J.get('holds',[]); R0={b.name:b.matrix_local.copy() for b in arm.data.bones}
+    par={b.name:b.parent.name if b.parent else None for b in arm.data.bones}; near=lambda a,b:par[a]==b or par[b]==a or (par[a] and par[a]==par[b]); rest=contacts(V,by,near); PL=json.load(open(job+'/places.json')) if os.path.exists(job+'/places.json') else {}; H=[dict(h,xyz=PL.get(h['name'],h.get('xyz'))) for h in J.get('holds',[]) if h['name'] in PL or 'xyz' in h]; R0={b.name:b.matrix_local.copy() for b in arm.data.bones}
+    ALL=dict(rest=rest,contacts={},drift={})
     if not arm.animation_data: arm.animation_data_create()
     for a in bpy.data.actions:
         for p in arm.pose.bones: p.matrix_basis.identity()
@@ -131,7 +132,10 @@ def motion(sc,ms,arm,K=10):
             for k,n in contacts(V,by,near).items():
                 if k not in rest and n>worst.get(k,(0,0))[0]: worst[k]=(n,round(100*i/K))
             for h in H: q=[arm.pose.bones[b].matrix@R0[b].inverted()@Vector(h['xyz']) for b in h['bones']]; drift[h['name']]=max(drift[h['name']],(q[0]-q[1]).length)
+        for k,(n,t) in worst.items(): ALL['contacts'][k]=max(n,ALL['contacts'].get(k,0))
+        for k,d in drift.items(): ALL['drift'][k]=max(d,ALL['drift'].get(k,0))
         say('action',a.name,'parts that newly cut into each other:',{k:f'{n} triangles at {t}%' for k,(n,t) in sorted(worst.items(),key=lambda z:-z[1][0])[:8]} or 'none',*(['| held points drift apart by up to (m)',{k:round(d,4) for k,d in drift.items()}] if H else []))
+    json.dump(ALL,open(job+'/motion.json','w'))
 def versions():
     """kN.jpg: the first version and every colour version side by side"""
     fs=[job+'/model.glb']+sorted(job+'/'+f for f in os.listdir(job) if f.startswith('model-') and f.endswith('.glb'))
