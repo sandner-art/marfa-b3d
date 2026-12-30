@@ -29,9 +29,14 @@ Make a folder in `jobs/` with a reference picture `ref.jpg`, a `job.json` and a 
 | --- | --- |
 | `kit/` | shapes, materials, markings, bones and baking, used by the build scripts |
 | `forge.py` | runs a build script, exports and checks |
-| `picture.py`, `check.py` | the picture step and the checks |
+| `picture.py`, `check.py` | the picture step and the checks, for one or several pictures |
+| `fit.py` | sets the sliders of a script so that the model matches its pictures |
 | `tools/glb.py` | lists the materials, motions and joints of a GLB file |
+| `tools/compare.py` | measures how far a model is from a known true shape |
+| `tests/` | checks of the measuring and fitting code |
 | `jobs/sample/` | a small example that shows the materials |
+
+It can also start from an existing GLB file, change its proportions and keep its motions; the guide has a section on that.
 
 A build script is Python code and runs with your rights. Read a script from someone else before you run it.
 

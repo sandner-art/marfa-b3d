@@ -60,6 +60,8 @@ def solve(L,sizes,px=.004,prior=.08,middle=()):
         for c,(i,s,U,W,H) in zip(C,ob): r.append(((project(X[i]*s,c,W,H)-U)/(px*max(W,H))).ravel())
         return np.concatenate(r+[z[:nc]*.05])
     z0=np.zeros(nc+3*len(ks)); r=least_squares(res,z0,loss='soft_l1',x_scale='jac',max_nfev=200)
-    J=r.jac; cov=np.linalg.pinv(J.T@J); un_=np.sqrt(np.maximum(np.diag(cov),0))[nc:].reshape(-1,3)*prior*S; un_[mid,0]=0; C,X=un(r.x); out={}; miss=lambda z:[np.linalg.norm(project(un(z)[1][i]*s,c,W,H)-U,axis=1) for c,(i,s,U,W,H) in zip(un(z)[0],ob)]
+    J=r.jac; cov=np.linalg.pinv(J.T@J)[nc:,nc:]; Y=un(r.x)[1]; Y=Y-Y.mean(0); B=np.stack([np.tile((0,1.,0),len(Y)),np.tile((0,0,1.),len(Y)),Y.ravel(),np.c_[0*Y[:,0],-Y[:,2],Y[:,1]].ravel()],1); Q=np.linalg.qr(B)[0]
+    N=np.eye(len(Q))-Q@Q.T; un_=np.sqrt(np.maximum(np.diag(N@cov@N),0)).reshape(-1,3)*prior*S   # how sure relative to the other points; size, tilt and position of the whole do not show in pictures
+    un_[mid,0]=0; C,X=un(r.x); out={}; miss=lambda z:[np.linalg.norm(project(un(z)[1][i]*s,c,W,H)-U,axis=1) for c,(i,s,U,W,H) in zip(un(z)[0],ob)]
     for n in G: k=ix[key(n)]; m=np.array((-1 if n.endswith('.R') else 1,1,1)); out[n]=(G[n],X[k]*m*S,un_[k],sum(any(key(p['name'])==key(n) for p in v['points']) for v in L))
     C=C.copy(); C[:,3:6]*=S; return out,C,miss(z0),miss(r.x)
