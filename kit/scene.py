@@ -14,7 +14,14 @@ def begin():
     """empty scene, empty model, standard materials"""
     for c in (bpy.data.objects,bpy.data.meshes,bpy.data.armatures,bpy.data.actions,bpy.data.materials,bpy.data.images,bpy.data.node_groups):
         for x in list(c): c.remove(x)
-    shape.clear(); paint.defaults(); marks.ITEMS.clear(); marks.RECTS.clear(); RAW.clear(); SHEETS.clear(); VERSIONS.clear(); BONES.clear(); RAWMATS.clear(); RAWMATS.add('decal'); REPORT.clear()
+    shape.clear(); paint.defaults(); marks.ITEMS.clear(); marks.RECTS.clear(); RAW.clear(); SHEETS.clear(); VERSIONS.clear(); BONES.clear(); PLACES.clear(); RAWMATS.clear(); RAWMATS.add('decal'); REPORT.clear()
+PLACES={}
+def place(name,p):
+    """names a point of the model that can be found in a picture: the tip of an antenna, a corner, the centre of a lamp.
+    It moves with use(...) and with every change of the script, so job.json only needs its pixel. A name ending in .L also makes .R inside mirror=True"""
+    q=xf(X.M,p); PLACES[name]=q.tolist()
+    if X.mirror and name.endswith('.L'): PLACES[name[:-2]+'.R']=(q*(-1,1,1)).tolist()
+    return V(p)
 def _bevel(v,f,w,seg):
     bm=bmesh.new(); vs=[bm.verts.new(p) for p in v]
     for q in f: bm.faces.new([vs[i] for i in q])
@@ -247,6 +254,9 @@ def finish(name,acts=None,size=None,textures_=None,sheet_size=2048,samples=5,rou
     """Checks the parts, paints the sheets and builds the scene. size: largest dimension in metres (measured if left out).
     acts: {name: (fn(t)->{bone: 4x4 matrix}, frames)}. QUICK=1 in the environment (or textures_=False) skips the textures."""
     P=np.concatenate([p['v'] for p in PIECES]); unit=(size or float(np.ptp(P,0).max()))/5; quick=textures_ is False or (textures_ is None and os.environ.get('QUICK')=='1')
+    import json
+    if PLACES: json.dump(PLACES,open(OUT+'/places.json','w'),indent=1)
+    elif os.path.exists(OUT+'/places.json'): os.remove(OUT+'/places.json')
     log(len(PIECES),'parts,',tris(),'triangles, unit',round(unit,4)); lint(unit)
     if DECALS: im=marks.marking_sheet(wear=wear_marks); marks.project(unit,log); os.makedirs(OUT+'/tex',exist_ok=True); m,b=_pbr('Markings',Roughness=.6); t=_tex(m,picture('Markings',im)); m.node_tree.links.new(t.outputs[0],b.inputs['Base Color']); m.node_tree.links.new(t.outputs[1],b.inputs['Alpha']); m.surface_render_method='BLENDED'; RAW['decal']=m
     seen=[i for i,p in enumerate(PIECES) if p['f'] and p['tag']!='bolt' and p['mat']!='decal' and not p['rev']]; cull(unit)
@@ -257,7 +267,7 @@ def finish(name,acts=None,size=None,textures_=None,sheet_size=2048,samples=5,rou
     if max_tris and n>max_tris: log(f'OVER BUDGET: {n} of {max_tris} triangles'); by={}; [by.__setitem__(p['group'],by.get(p['group'],0)+sum(len(q)-2 for q in p['f'])) for p in PIECES]; log(by)
     if not quick: textures(unit,sheet_size,samples,rounding,seed,None)
     if check_pose:   # the pose of the picture, only for the comparison pictures
-        import json; json.dump({k:np.asarray(v).tolist() for k,v in check_pose.items()},open(OUT+'/pose.json','w'))
+        json.dump({k:np.asarray(v).tolist() for k,v in check_pose.items()},open(OUT+'/pose.json','w'))
     rig=_rig(name+'_Rig') if BONES else None; _objects(rig,name)
     if acts: _animate(rig,acts,fps)
     log('scene ready'); return rig

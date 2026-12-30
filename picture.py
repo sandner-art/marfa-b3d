@@ -4,10 +4,13 @@
   python picture.py zoom JOB x0 y0 x1 y1    one area enlarged, brightened, with a pixel ruler (writes zoom.jpg)
   python picture.py trace JOB               snaps the outlines of job.json "outlines" to the nearest edges, draws trace.jpg
   python picture.py cover JOB               detailed spots that no entry of job.json "details" covers yet
+  python picture.py solve JOB               measures where the marked points are in 3D, from all pictures together (see GUIDE.md)
+With several pictures (job.json "views"), add --view NAME; study and cover do all of them without it.
 Pixels count from the top left corner."""
 import sys,os,json
 import numpy as np, cv2
-def job(d): p=d+'/job.json'; return json.load(open(p)) if os.path.exists(p) else {}
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from kit import views
 def bright(im):
     l=cv2.cvtColor(im,cv2.COLOR_BGR2LAB); c=cv2.createCLAHE(2.2,(6,6)); l[...,0]=c.apply(l[...,0]); m=l[...,0].mean(); l[...,0]=np.clip((l[...,0]/255.)**(.75 if m<110 else 1)*255,0,255).astype(np.uint8); return cv2.cvtColor(l,cv2.COLOR_LAB2BGR)
 def ruler(im,x0,y0,x1,y1,size=1100):
@@ -38,19 +41,36 @@ def spots(im,m,skip=(),n=26):
         if v<total*.006: break
         out.append([x,y,x+s,y+s]); q[y:y+s,x:x+s]=0
     return out,float(q.sum()/max(total,1e-6))
+def solve(d,J,L):
+    """names in job.json "middle" lie on the middle plane x=0; .L and .R names mirror each other"""
+    U=[v for v in L if len(v['points'])>=6]; [print(f"{v['name']}: left out, only {len(v['points'])} points with a starting place (6 needed)") for v in L if v not in U]
+    if not U: return
+    o,C,b,a=views.solve(U,[cv2.imread(d+'/'+v['reference']).shape[1::-1] for v in U],middle=J.get('middle',[])); [print('%s: average miss %.1f px with the places as they are, %.1f px as measured'%(v['name'],x.mean(),y.mean())) for v,x,y in zip(U,b,a)]
+    S=max(np.ptp(np.array([q[0] for q in o.values()]),0)); print('point: now -> measured, +- uncertainty per axis in m, pictures. "weak": the pictures do not settle this direction, keep your own judgement')
+    for n,(x,y,u,k) in sorted(o.items(),key=lambda q:-np.linalg.norm(q[1][1]-q[1][0])): w=[c for c,v in zip('xyz',u) if v>.02*S]; print('  %-16s'%n,np.round(x,3).tolist(),'->',np.round(y,3).tolist(),'+-',np.round(u,3).tolist(),k,'weak: '+''.join(w) if w else '')
+    json.dump({n:dict(xyz=np.round(y,4).tolist(),uncertainty=np.round(u,4).tolist(),pictures=k) for n,(x,y,u,k) in o.items()},open(d+'/measured.json','w'),indent=1)
 def main():
-    cmd,d=sys.argv[1:3]; J=job(d); im=cv2.imread(d+'/'+J.get('reference','ref.jpg')); H,W=im.shape[:2]
+    cmd,d=sys.argv[1:3]; A=sys.argv[3:]; want=None
+    if '--view' in A: k=A.index('--view'); want=A[k+1]; del A[k:k+2]
+    J=views.load_job(d); L=views.views(d,J) or views.views(d,dict(reference='ref.jpg'))
+    if cmd=='solve': return solve(d,J,L)
+    if want: L=[v for v in L if v['name']==want] or sys.exit(f'no view called {want}')
+    for v in(L if cmd in('study','cover') else L[:1]):
+        if len(L)>1: print('=====',v['name'])
+        one(cmd,d,v,A)
+def one(cmd,d,J,A):
+    im=cv2.imread(d+'/'+J['reference']); H,W=im.shape[:2]; tag=J['tag']
     if cmd=='study':
-        m=mask(im,J.get('subject'),J.get('subject_outline')); cv2.imwrite(d+'/mask.png',m.astype(np.uint8)*255); ys,xs=np.where(m); b=[int(xs.min()),int(ys.min()),int(xs.max()),int(ys.max())]; print('picture',W,'x',H,' subject box',b)
-        a=im.copy(); a[~m]=a[~m]//3; cv2.imwrite(d+'/study_0.jpg',ruler(a,0,0,W,H),[1,88]); B=bright(im); w=(b[2]-b[0])/3; h=(b[3]-b[1])/3; k=0
+        m=mask(im,J.get('subject'),J.get('subject_outline')); cv2.imwrite(f'{d}/mask{tag}.png',m.astype(np.uint8)*255); ys,xs=np.where(m); b=[int(xs.min()),int(ys.min()),int(xs.max()),int(ys.max())]; print('picture',W,'x',H,' subject box',b)
+        a=im.copy(); a[~m]=a[~m]//3; cv2.imwrite(f'{d}/study{tag}_0.jpg',ruler(a,0,0,W,H),[1,88]); B=bright(im); w=(b[2]-b[0])/3; h=(b[3]-b[1])/3; k=0
         for r in range(3):
             for c in range(3):
                 x0,y0=int(max(b[0]+c*w-w*.12,0)),int(max(b[1]+r*h-h*.12,0)); x1,y1=int(min(x0+w*1.24,W)),int(min(y0+h*1.24,H))
                 if m[y0:y1,x0:x1].mean()<.04: continue
-                k+=1; cv2.imwrite(f'{d}/study_{k}.jpg',ruler(B,x0,y0,x1,y1),[1,88]); print(f'study_{k}.jpg covers',[x0,y0,x1,y1])
+                k+=1; cv2.imwrite(f'{d}/study{tag}_{k}.jpg',ruler(B,x0,y0,x1,y1),[1,88]); print(f'study{tag}_{k}.jpg covers',[x0,y0,x1,y1])
         p=im[m].astype(np.float32); p=p[::max(1,len(p)//20000)]; _,l,c=cv2.kmeans(p,8,None,(3,20,1.),2,cv2.KMEANS_PP_CENTERS); n=np.bincount(l.ravel(),minlength=8); print('main colours, sRGB 0..1 and share:',[(np.round(c[i][::-1]/255,2).tolist(),round(n[i]/len(p),2)) for i in np.argsort(-n)])
         s,_=spots(im,m); print('spots with the most detail (name each of them in "details"):'); [print('  ',q) for q in s]
-    elif cmd=='zoom': x0,y0,x1,y1=[int(float(v)) for v in sys.argv[3:7]]; cv2.imwrite(d+'/zoom.jpg',ruler(bright(im),max(x0,0),max(y0,0),min(x1,W),min(y1,H)),[1,90])
+    elif cmd=='zoom': x0,y0,x1,y1=[int(float(v)) for v in A[:4]]; cv2.imwrite(d+'/zoom.jpg',ruler(bright(im),max(x0,0),max(y0,0),min(x1,W),min(y1,H)),[1,90])
     elif cmd=='trace':
         g=cv2.GaussianBlur(cv2.cvtColor(bright(im),cv2.COLOR_BGR2GRAY),(0,0),1.).astype(np.float32); gx,gy=cv2.Sobel(g,cv2.CV_32F,1,0),cv2.Sobel(g,cv2.CV_32F,0,1); o=bright(im); k=2 if max(H,W)<1400 else 1; o=cv2.resize(o,None,fx=k,fy=k); out={}
         for name,P in J.get('outlines',{}).items():
@@ -69,7 +89,7 @@ def main():
                 if np.linalg.norm(q-P[i])<10: Q[i]=q
             out[name]=np.round(Q,1).tolist(); print(name,'moved by up to',round(float(np.linalg.norm(Q-P,axis=1).max()),1),'px ->',out[name])
             for A,c in((P,(60,60,255)),(Q,(80,255,80))): cv2.polylines(o,[np.round((A+.5)*k*8).astype(np.int32)],True,c,1,cv2.LINE_AA,3)
-        json.dump(out,open(d+'/traced.json','w')); cv2.imwrite(d+'/trace.jpg',o,[1,90])
+        json.dump(out,open(f'{d}/traced{tag}.json','w')); cv2.imwrite(f'{d}/trace{tag}.jpg',o,[1,90])
     elif cmd=='cover':
-        m=cv2.imread(d+'/mask.png',0)>127; s,left=spots(im,m,[q['box'] for q in J.get('details',[])]); print('not covered yet:'); [print('  ',q) for q in s if not s.index(q)>14]
+        m=cv2.imread(f'{d}/mask{tag}.png',0)>127; s,left=spots(im,m,[q['box'] for q in J.get('details',[])]); print('not covered yet:'); [print('  ',q) for q in s if not s.index(q)>14]
 main()
