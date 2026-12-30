@@ -30,12 +30,25 @@ defaults()
 # ---------- noise
 _LAT=np.random.RandomState(7).rand(64,64,64).astype(np.float32)
 def vnoise(p):
-    p=np.asarray(p,np.float32); i=np.floor(p).astype(np.int32); f=p-i; f=f*f*(3-2*f); i&=63; j=(i+1)&63
-    x0,y0,z0=i[:,0],i[:,1],i[:,2]; x1,y1,z1=j[:,0],j[:,1],j[:,2]; fx,fy,fz=f[:,0],f[:,1],f[:,2]; L=_LAT
-    a=L[x0,y0,z0]*(1-fx)+L[x1,y0,z0]*fx; b=L[x0,y1,z0]*(1-fx)+L[x1,y1,z0]*fx
-    c=L[x0,y0,z1]*(1-fx)+L[x1,y0,z1]*fx; d=L[x0,y1,z1]*(1-fx)+L[x1,y1,z1]*fx
-    a=a*(1-fy)+b*fy; c=c*(1-fy)+d*fy; return a*(1-fz)+c*fz
+    p=np.asarray(p,np.float32); n=len(p)
+    if n<=CHUNK: return _vnoise(p)
+    r=np.empty(n,np.float32)      # small blocks stay in the processor's cache: same numbers, several times faster
+    for a in range(0,n,CHUNK): r[a:a+CHUNK]=_vnoise(p[a:a+CHUNK])
+    return r
+CHUNK=8192
+def _vnoise(p):
+    b=np.floor(p); f=p-b; f=f*f*(3-2*f); i=b.astype(np.int32)&63; j=(i+1)&63; fx,fy,fz=f.T
+    x0,x1=i[:,0]<<12,j[:,0]<<12; y0,y1=i[:,1]<<6,j[:,1]<<6; z0,z1=i[:,2],j[:,2]; t=_LAT.ravel().take
+    def row(yz): a=t(x0+yz); return a+(t(x1+yz)-a)*fx
+    a=row(y0+z0); a+=(row(y1+z0)-a)*fy; c=row(y0+z1); c+=(row(y1+z1)-c)*fy; return a+(c-a)*fz
+KEPT={}     # noise of the sheet being painted; colour versions of a sheet use the same noise again
 def fbm(p,s,o=3,off=0.,st=(1,1,1)):
+    if p is KEPT.get('p'):
+        k=(s,o,off,st)
+        if k not in KEPT: KEPT[k]=_fbm(p,s,o,off,st); KEPT[k].flags.writeable=False
+        return KEPT[k]
+    return _fbm(p,s,o,off,st)
+def _fbm(p,s,o,off,st):
     p=np.asarray(p,np.float32)*np.array(st,np.float32); r=0;a=1.;t=0
     for k in range(o): r=r+a*vnoise(p*(s*2**k)+off+17.3*k); t+=a; a*=.55
     return r/t
@@ -53,11 +66,22 @@ def dominant(p,n):
     """2D coordinates on the face a point lies on (for flat patterns)"""
     k=np.abs(n).argmax(1); u=np.where(k==0,p[:,1],p[:,0]); v=np.where(k==2,p[:,1],p[:,2]); return u,v
 
+def _scratches(H,W,ppu,seed):
+    rs=np.random.RandomState(seed+11); S=np.zeros((H,W),np.float32); k=W/1024
+    for i in range(int(2800*k*k)):
+        L=rs.exponential(.055)*ppu+4; an=rs.uniform(0,6.283); x,y=rs.uniform(0,W),rs.uniform(0,H); t=np.linspace(0,1,7); cu=rs.normal(0,.14)
+        q=np.stack([x+np.cos(an)*L*t-np.sin(an)*cu*L*t*t,y+np.sin(an)*L*t+np.cos(an)*cu*L*t*t],1); v=rs.uniform(.25,1)**1.5
+        cv2.polylines(S,[np.round(q*8).astype(np.int32)],False,float(v),1,cv2.LINE_AA,3)
+    return S
+
 def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0):
     """P,N: HxWx3; ID: HxW index into mats, -1 empty; ao, convex, cavity: HxW 0..1; flat: 1 on real bevel faces.
     Returns base colour (sRGB), occlusion/roughness/metal, height in metres, mask."""
     H,W=ID.shape; mask=ID>=0; ix=np.flatnonzero(mask.ravel()); g=lambda a:a.reshape(H*W,-1)[ix].squeeze()
-    p0=g(P).astype(np.float32); p=p0/unit; n=g(N); a=g(ao); cx=g(convex); cv=g(cavity); d=g(ID).astype(int); bev=g(flat); ppu=ppm*unit
+    p0=g(P).astype(np.float32); p=p0/unit; n=g(N)
+    if KEPT.get('P') is P and KEPT.get('unit')==unit: p=KEPT['p']
+    else: KEPT.clear(); KEPT.update(P=P,unit=unit,p=p)
+    a=g(ao); cx=g(convex); cv=g(cavity); d=g(ID).astype(int); bev=g(flat); ppu=ppm*unit
     par=lambda k:np.array([m[k] for m in mats],np.float32)[d]
     big=fbm(p,1.1,3,1.); med=fbm(p,6.,3,5.); fin=fbm(p,40.,3,9.); vf=fbm(p,130.,2,2.); rn=fbm(p,3.2,4,21.); chip=fbm(p,24.,3,31.); strk=fbm(p,16.,3,4.,(1,1,.09))
     side=1-np.clip(np.abs(n[:,2]),0,1)**2; up=np.clip(n[:,2],0,1); cav=np.clip(np.maximum(1-sst(.06,.60,a),(1-sst(.25,.80,cv))*.9),0,1)
@@ -136,11 +160,8 @@ def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0):
     oi=par('oil'); k=sst(.50,.62,rn+.35*cav)*oi*.7; mix((.045,.04,.034),k*.8); to(rough,.20,k)
     du=sst(.4,.95,up)*sst(.35,.65,med)*par('dust'); mix((.43,.40,.34),du); to(rough,.92,du); low=(1-sst(0,.18,(p[:,2]-p[:,2].min())/5+.07*(med-.5)))*par('dust')*sst(.3,.7,rn+.1); mix((.36,.32,.26),low); to(rough,.9,low)
     # ----- fine scratches, drawn in texture space
-    rs=np.random.RandomState(seed+11); S=np.zeros((H,W),np.float32); k=W/1024
-    for i in range(int(2800*k*k)):
-        L=rs.exponential(.055)*ppu+4; an=rs.uniform(0,6.283); x,y=rs.uniform(0,W),rs.uniform(0,H); t=np.linspace(0,1,7); cu=rs.normal(0,.14)
-        q=np.stack([x+np.cos(an)*L*t-np.sin(an)*cu*L*t*t,y+np.sin(an)*L*t+np.cos(an)*cu*L*t*t],1); v=rs.uniform(.25,1)**1.5
-        cv2.polylines(S,[np.round(q*8).astype(np.int32)],False,float(v),1,cv2.LINE_AA,3)
+    S=KEPT.get(('scratch',seed))
+    if S is None: S=KEPT['scratch',seed]=_scratches(H,W,ppu,seed)
     s=S.ravel()[ix]*sst(.42,.60,med*.5+rn*.5)*par('scratch')*np.where(met>.5,.7,1); base[:]=base*(1-s[:,None])+(bare*1.08)*s[:,None]; to(rough,.36,s); to(met,.95,s*.8*(par('metal')+pr)); h-=unit*.0007*s
     out=lambda x,c:_full(x,ix,H,W,c); return out(np.clip(base,0,1),3),out(np.stack([.25+.75*np.clip(a,0,1)*(.6+.4*cv),np.clip(rough,.05,1),np.clip(met,0,1)],1),3),out(h,1)[...,0],mask
 def _full(x,ix,H,W,c): o=np.zeros((H*W,c),np.float32); o[ix]=x.reshape(-1,c); return o.reshape(H,W,c)

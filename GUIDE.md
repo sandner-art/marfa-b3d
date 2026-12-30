@@ -13,7 +13,7 @@ Units are metres, Z is up, the front looks towards -Y (this becomes +Z in the GL
 7. Read the log: loose parts, markings over an edge, buried triangles, budget. Fix what matters.
 
 ## job.json
-`reference` file; `subject` [x0,y0,x1,y1]; `subject_outline` list of polygons round the subject (use it when the background is busy); `points` [{name, xyz, px}]; `details` [{name, box}]; `outlines` {name: [[x,y],...]}; `holds` [{name, xyz, bones: [a, b]}], a point that both bones carry in the rest pose; `pose` "pose.json" if the picture shows another pose than the rest pose (give that pose to `finish(check_pose=)`).
+`reference` file (or `views`, see Several pictures); `subject` [x0,y0,x1,y1]; `subject_outline` list of polygons round the subject (use it when the background is busy); `points` [{name, xyz, px}]; `details` [{name, box}]; `outlines` {name: [[x,y],...]}; `holds` [{name, xyz, bones: [a, b]}], a point that both bones carry in the rest pose; `pose` "pose.json" if the picture shows another pose than the rest pose (give that pose to `finish(check_pose=)`).
 
 ## Script
 ```python
@@ -53,6 +53,31 @@ finish('Name',{'Walk':(walk,36)},size=4.,max_tris=80000)
 ### Movement
 An action is `fn(t)` for t from 0 to 1, returning `{bone: 4x4 matrix in model space}`; bones left out follow their parent. Helpers: `about(pivot,rotation)`, `R(axis,degrees)`, `Tr(x,y,z)`, `ik2(...)` for legs, `aimpair(...)` for pistons, `curve(t,keys)`. The last frame is made equal to the first.
 
+## Several pictures
+Give every picture its own entry in `views`: `{"views":[{"name":"front","reference":"front.jpg","points":[{"name":"hand.L","px":[812,540]}],"details":[...]}, {"name":"quarter",...}]}`. An entry takes the same keys as a single picture. Mark the same place under the same name in every picture that shows it.
+- In the script, `place('hand.L',p)` names that place on the model. It moves with the shapes, so job.json needs only pixels, no `xyz`. The places are written to `places.json`.
+- `python picture.py solve jobs/NAME` measures the places in 3D from all pictures together (`measured.json`), with an uncertainty for each. It needs a first model or `xyz` as a rough start. `.L` and `.R` count as mirror images; list points on the middle plane in `"middle"`. Leave out `.L`/`.R` pairs that are not mirror images in the pictures.
+- Every picture gets its own comparison (`cN_back.jpg`, `dN_back_K.jpg`), and the log the average over all.
+- **Which pictures to ask for.** A front picture says little about depth, and a back picture hardly adds any, because both look along the same line. A picture turned a little (24 degrees in our test) gives depth; one alone is enough for symmetric parts. For parts that differ left and right take the front and the turned one. The back picture is needed for what only the back has: straps, tanks, capes.
+- Generated pictures often disagree with each other. If a point misses in one picture only, check whether that picture shows it elsewhere.
+
+## Starting from an existing model
+```python
+from kit.base import *
+b=base('old.glb')                              # everything: shapes, textures, joints, motions
+b=base('old.glb',only=['Arm_*'],mat='paint')   # some objects, repainted
+b=base('scan.glb',mat='steel',target=20000)    # a dense mesh, reduced; its detail goes into the normals
+grip=pivot('Hand.L'); limb('UpperArm.L',length=1.15,thick=1.1); put('Hand.L',grip)
+finish('New',b.actions(hold={'Hand.L':'Bars'}))
+```
+`limb` stretches a bone's parts and shifts what follows. If several joints follow, say where the bone runs with `to=`. `change(bone,M)` applies any matrix. `put` brings a hand or foot back to a place, `hold` keeps it there in every motion (`None` = the ground). `skip`, `size`, `rig=False` and `prefix` are explained in `kit/base.py`. Check the license of a model before you build on it.
+
+## Sliders
+`arm=slider('arm length',.8,1.3)` returns a value (neutral 1) that can be changed later without touching the script. Compute joints, shapes and motions from it.
+- `forge.py JOB --sweep` tries every slider at both ends, without textures, and says what collides or comes loose.
+- `variants.json` `{"Heavy":{"arm length":1.2}}` and `forge.py JOB --variants [NAME] [--quick]` build settings into `variants/NAME`.
+- `python fit.py JOB` moves the sliders until the places fall on their pixels in all pictures, tests this with left-out points, and saves the setting as `Fitted`. If the left-out points get no better, the shapes are wrong, not the sliders.
+
 ## Lessons from earlier models
 - Put 10 or more well-spread `points` in job.json in the first script. If the average miss stays high, compare width with height first, then the big masses, before any detail.
 - `use(Sc(.94,1,1))` or `use(Tr(...))` round a whole group is the quick way to correct proportions; move the joints of the bones with it. Do not scale outside a rotation, that shears.
@@ -69,4 +94,4 @@ An action is `fn(t)` for t from 0 to 1, returning `{bone: 4x4 matrix in model sp
 - `HIDDEN` in the log names parts that lie completely inside others.
 
 ## Limits
-The harness checks, it does not design: proportions, part choice and the reading of the picture come from the script's author. One picture shows one side, the rest is a guess. Without a graphics card a full run with all pictures takes three to six minutes.
+The harness checks, it does not design: proportions, part choice and the reading of the picture come from the script's author. A side that no picture shows is a guess. Sliders and `limb` change proportions, not style. Without a graphics card a full run with all pictures takes three to six minutes.
