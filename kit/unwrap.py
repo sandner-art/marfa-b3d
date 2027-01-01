@@ -58,13 +58,14 @@ def _patches(v,F,N,A,nb,limit=.55):
         n=m/np.linalg.norm(m); x=np.cross((0,0,1.) if abs(n[2])<.9 else (0,1.,0),n); x/=np.linalg.norm(x); y=np.cross(n,x); out.append((faces,[np.stack([v[list(F[f])]@x,v[list(F[f])]@y],1) for f in faces]))
     return out
 def islands(p):
-    v,F=p['v'],p['f']; N,A=face_normals(p); A=A/2; ed={}; nb=[[] for _ in F]
+    v,F=p['v'],p['f']; N,A=face_normals(p); A=A/2; A=np.where(A>1e-9*max(A.max(),1e-15),A,0.); flat=[i for i in range(len(F)) if A[i]<=0]; ed={}     # faces without area get no island
+    nb=[[] for _ in F]
     for i,q in enumerate(F):
         for a,b in zip(q,q[1:]+q[:1]): ed[a,b]=i
     for (a,b),i in ed.items():
         j=ed.get((b,a))
         if j is not None and j!=i: nb[i].append((j,a,b))
-    if p.get('hi') or p.get('tag')=='soft': return _patches(v,F,N,A,nb),[]
+    if p.get('hi') or p.get('tag')=='soft': return _patches(v,F,N,A,nb),flat
     ch,flat=_unfold(v,F,N,A,nb)
     if len(ch)>max(12,len(F)*.45): ch=min((ch,_patches(v,F,N,A,nb)),key=len)
     return ch,flat
