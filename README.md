@@ -33,7 +33,7 @@ Make a folder in `jobs/` with a reference picture `ref.jpg`, a `job.json` and a 
 | `fit.py` | sets the sliders of a script so that the model matches its pictures |
 | `tools/glb.py` | lists the materials, motions and joints of a GLB file |
 | `tools/compare.py` | measures how far a model is from a known true shape |
-| `tests/` | checks of the measuring and fitting code |
+| `tests/` | checks of the measuring, fitting and tracing code |
 | `jobs/sample/` | a small example that shows the materials |
 
 It can also start from an existing GLB file, change its proportions and keep its motions; the guide has a section on that.

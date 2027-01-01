@@ -58,8 +58,20 @@ Give every picture its own entry in `views`: `{"views":[{"name":"front","referen
 - In the script, `place('hand.L',p)` names that place on the model. It moves with the shapes, so job.json needs only pixels, no `xyz`. The places are written to `places.json`.
 - `python picture.py solve jobs/NAME` measures the places in 3D from all pictures together (`measured.json`), with an uncertainty for each. It needs a first model or `xyz` as a rough start. `.L` and `.R` count as mirror images; list points on the middle plane in `"middle"`. Leave out `.L`/`.R` pairs that are not mirror images in the pictures.
 - Every picture gets its own comparison (`cN_back.jpg`, `dN_back_K.jpg`), and the log the average over all.
-- **Which pictures to ask for.** A front picture says little about depth, and a back picture hardly adds any, because both look along the same line. A picture turned a little (24 degrees in our test) gives depth; one alone is enough for symmetric parts. For parts that differ left and right take the front and the turned one. The back picture is needed for what only the back has: straps, tanks, capes.
+- **Which pictures to ask for.** A front picture says little about depth, and a back picture hardly adds any, because both look along the same line. A picture turned a little (24 degrees in our test; with 13 degrees the depth is clearly less certain) gives depth; one alone is enough for symmetric parts. For parts that differ left and right take the front and the turned one. The back picture is needed for what only the back has: straps, tanks, capes.
 - Generated pictures often disagree with each other. If a point misses in one picture only, check whether that picture shows it elsewhere.
+
+## Ornaments and faces from a picture
+`from kit.trace import *`. Take the outlines from the picture, not its colours: the light is painted into it, and generated views contradict each other.
+- **Embroidery, emblems, leaves.** `M=traced('front.jpg',polygon,lambda L,a,b:b>12,without=[belt])` finds the ornament by colour. `applique(M,place,'gold')` lays it on the model as a thin raised piece; you write `place(x,y,h)`, which turns a picture pixel into a point h metres in front of your surface. Skirts need one call per bone.
+- **Masks and faces.** They are often under 100 pixels wide, too small for automatic depth (7 mm off in our test, unusable on generated pictures). Enlarge the face in the front and the turned picture, mark 25 or more places that both show (corners of eyes and mouth, line ends, tips of teeth, chin), and measure them with `picture.py solve`. Then
+```python
+F=Field(places,x1=.1,z0=1.55,z1=1.78)                 # smooth surface through the places (x,y,z)
+F.bump(0,1.668,-.175,.016,.03,.05)                    # nose: a form of its own, its places stay out of Field
+F.line(lip,.0017,.003).area(brow,.003).cut(mouth).cut(eye).border(edge)     # lists of (x,z), half a face is enough
+F.mesh('mask'); F.y(.03,1.63)                         # the depth there, to set a tooth on it
+```
+  `ribbon(line,width)` gives an outline for `patch`, to gild a raised line.
 
 ## Starting from an existing model
 ```python
