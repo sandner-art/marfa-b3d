@@ -15,7 +15,16 @@ def relief():      # a rounded shield from 24 places with 1.5 mm error, and a ri
     return e,b0-c,f(np.array([(.05,c+.003,.1),(-.05,c+.003,.1),(.05,c-.003,.1),(.01,F.y(.01,.035)+.003,.035)]))
 def flat():        # a soft part with a face that has no area must still unwrap completely
     v=np.array([(0,0,0),(1,0,0),(1,1,0),(0,1,0),(.5,0,0)],float); p=dict(v=v,f=[(0,1,2,3),(0,4,1)],tag='soft'); ch,fl=islands(p); return all(len(q) for _,q in ch) and sum(len(f) for f,_ in ch)+len(fl)==2
+def nose():        # a ridge stands where its line says and falls back beside it
+    F=trace.Field(np.array([(x,-.1+x*x*3,z) for x in(0,.03,.06) for z in(0,.05,.1)]),.07,0,.1,cell=.001); F.ridge([(.08,-.102),(.05,-.112),(.03,-.120),(.022,-.104)],[.012,.010,.011,.008],[.014,.018,.02,.01]); return F.y(0,.05),F.y(.03,.05),F.y(0,.005)
+def printed():     # a picture thrown onto a flat wall: the pattern lands in place, becomes another material, stands out, and a tint only changes colour
+    from kit import paint,shape
+    M=np.zeros((400,400),np.uint8); M[100:200,100:300]=1; h=trace.relief_of(M); assert h.max()==1 and h[:90].max()==0 and h[101,101]<h[150,200]
+    paint.material('cloth_',color=(.1,.1,.5),vary=0,dirt=0,dust=0,scratch=0); paint.material('thread_','cloth_',color=(.7,.6,.4),lift=.003); n=64; P=np.zeros((n,n,3),np.float32); P[...,0],P[...,2]=np.meshgrid(np.linspace(0,1,n),np.linspace(1,0,n)); N=np.zeros_like(P); N[...,1]=-1; one=np.ones((n,n),np.float32); ID=np.zeros((n,n),int); ID[16:32,16:48]=1; R=one.copy(); t=np.zeros((n,n),np.float32); t[48:]=.5
+    f=lambda **k:paint.compose(P,N,ID,[paint.MATS['cloth_'],paint.MATS['thread_']],one,0*one,0*one,0*one,[],64.,**k); c,_,z,_=f(relief=R,tints=[(t,(1,0,0))]); c0=f()[0]; return z[24,30]-z[8,30],c[56,5]-c0[56,5],abs(c[8,5]-c0[8,5]).max()
 if __name__=='__main__':
     o,A,n=outline(); print(f'traced outline: {100*o:.1f} % overlap with the true one, triangles cover {100*A:.1f} % of it ({n})'); assert o>.93 and .96<A<1.04
     e,h,s=relief(); print(f'relief: {1000*e:.2f} mm from the true surface (places were 1.5 mm off), ridge {1000*h:.1f} of 4 mm high, inside/outside {s.round(4).tolist()}'); assert e<.0015 and .0028<h<.0042 and s[0]<0 and s[1]<0 and s[2]>0 and s[3]>0
     assert flat(); print('faces without area: fine')
+    a,b,c=nose(); print(f'nose ridge: {1000*a:.0f} mm deep on the line, {1000*b:.0f} beside it, {1000*c:.0f} below'); assert -.118<a<-.108 and b>-.100 and -.102<c<-.095
+    a,b,c=printed(); print(f'pattern from a picture: stands out {1000*a:.1f} mm, tint changes red by {b[0]:.2f}, nothing elsewhere ({c:.3f})'); assert .002<a<.004 and b[0]>.2 and c<.001

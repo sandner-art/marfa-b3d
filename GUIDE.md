@@ -73,6 +73,12 @@ F.mesh('mask'); F.y(.03,1.63)                         # the depth there, to set 
 ```
   `ribbon(line,width)` gives an outline for `patch`, to gild a raised line.
 
+- **Patterns on cloth.** Embroidery over a whole skirt is too much for raised pieces. `stencil(mask,camera(job,'front'),'thread',only='cloth')` throws a mask from the picture onto the model through that picture's camera: it lands where the picture shows it, costs no triangles, and stands out by `lift` metres of the material (`relief_of(mask)` rounds the threads). Anything flat works as a mask, also a repeating tile as large as the picture. Later stencils only see what earlier ones left: after a damask, give the embroidery `only='cloth'` and once more `only='damask'`.
+- **Make-up and soft colour.** The same with `tint=True` mixes in the colour of a material as strongly as the mask says and keeps the surface: blush, eye shadow.
+- **Noses.** `F.ridge(line,width,depth)` builds one along measured heights `[(z,y),...]`; `bump` adds the wings. This replaces a single `bump` for anything longer than a button nose.
+- Material pattern `lace`: a net with rosettes, for frills and edges. Scallops belong in the shape.
+- Large sheets need memory: with several of 3072 or more set `SHEETS_AT_ONCE=2`, or a sheet is killed without a message.
+
 ## Starting from an existing model
 ```python
 from kit.base import *

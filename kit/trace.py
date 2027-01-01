@@ -48,6 +48,15 @@ def smooth(c,n=4):
     from scipy.interpolate import PchipInterpolator
     c=np.array(c,float)
     return c if len(c)<3 else np.stack([PchipInterpolator(np.arange(len(c)),c[:,i])(np.linspace(0,len(c)-1,(len(c)-1)*n+1)) for i in(0,1)],1)
+def camera(job,view):
+    """3x4 matrix of the camera that took this picture of job.json, for stencil(): place -> picture pixel. The places need xyz or a built model (places.json)"""
+    import os
+    from kit import views
+    v=next(q for q in views.views(job) if q['name']==view); im=cv2.imread(os.path.join(job,v['reference'])); h,w=im.shape[:2]; e,f,R,t,_=views.match(v['points'],w,h)
+    return np.array([[f,0,w/2],[0,f,h/2],[0,0,1.]])@np.c_[R,t]
+def relief_of(M,width=2.5,low=.35):
+    """turns a mask into heights: rounded threads, full height `width` picture pixels inside the outline"""
+    d=cv2.distanceTransform((np.asarray(M)>0).astype(np.uint8),cv2.DIST_L2,5)/K; return np.where(d>0,low+(1-low)*np.sqrt(np.clip(d/width,0,1)),0).astype(np.float32)
 class Field:
     """Relief that looks towards -Y and is the same left and right. Work on the side x>=0; all outlines are lists of (x,z).
     points: measured places (x,y,z), e.g. from `picture.py solve`; the surface runs smoothly through them.
@@ -69,6 +78,10 @@ class Field:
     def bump(s,x,z,y,rx,rz,depth,blend=.004):
         """a round form of its own, tip at (x,y,z), falling back by `depth` at its rim: nose, nostril wing, boss"""
         d=np.hypot((s.X-x)/rx,(s.Z-z)/rz); b=np.where(d<1.4,y+depth*d**2.4,9.); h=np.clip(.5+.5*(b-s.Y)/blend,0,1); s.Y=b*(1-h)+s.Y*h-blend*h*(1-h); return s
+    def ridge(s,line,width,depth,blend=.003,power=2.1):
+        """a nose: `line` lists (z,y) from the brow down to the lip, `width` the half width at each of these heights, `depth` how far the flanks fall back there"""
+        o=np.argsort([a for a,_ in line]); from scipy.interpolate import PchipInterpolator as C; z=np.array(line)[o,0]; f=lambda v:C(z,np.broadcast_to(np.array(v,float),(len(z),))[o])(np.clip(s.Z,z[0],z[-1])); b=f([a for _,a in line])+f(depth)*(s.X/f(width))**power
+        b=b+np.maximum(0,np.maximum(z[0]-s.Z,s.Z-z[-1]))*9; h=np.clip(.5+.5*(b-s.Y)/blend,0,1); s.Y=b*(1-h)+s.Y*h-blend*h*(1-h); return s
     def cut(s,outline): s.C=np.maximum(s.C,-s.inside(outline,False)); return s       # opening: eye, mouth
     def border(s,outline): s.C=np.maximum(s.C,s.inside(outline,False)); return s     # everything outside goes
     def _get(s):

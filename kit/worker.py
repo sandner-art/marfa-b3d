@@ -58,10 +58,17 @@ for _,Mi,poly,mat,depth,facing,only in J['areas']:
     for a,b in zip(poly,np.roll(poly,-1,0)):
         if a[1]!=b[1]: ins^=((a[1]>L[:,1])!=(b[1]>L[:,1]))&(L[:,0]<(b[0]-a[0])*(L[:,1]-a[1])/(b[1]-a[1])+a[0])
     ID.ravel()[q[ins]]=J['ids'][mat]
+RELIEF=None; TINTS=[]
+for s in J.get('stencils',()):
+    if RELIEF is None: RELIEF=np.ones(ID.shape,np.float32)
+    q=np.flatnonzero(mask.ravel() if s['only'] is None else (ID.ravel()==J['ids'].get(s['only'],-9))); p=P.reshape(-1,3)[q]; A=s['cam']; c=-np.linalg.solve(A[:,:3],A[:,3]); d=c-p; f=(N.reshape(-1,3)[q]*d).sum(1)/np.linalg.norm(d,axis=1); u=p@A[:,:3].T+A[:,3]; m=s['mask']; k=np.array(m.shape[1::-1])/np.array(s['size'],float); u=(u[:,:2]/u[:,2:])*k-.5
+    w=cv2.remap(m,u[:,0].astype(np.float32).reshape(-1,1),u[:,1].astype(np.float32).reshape(-1,1),cv2.INTER_LINEAR,borderValue=0).ravel() if len(q)<32000 else np.concatenate([cv2.remap(m,a[:,0].astype(np.float32).reshape(-1,1),a[:,1].astype(np.float32).reshape(-1,1),cv2.INTER_LINEAR,borderValue=0).ravel() for a in np.array_split(u,len(q)//30000+1)])
+    if s['tint']: t=np.zeros(ID.size,np.float32); t[q]=w*np.clip(f*3,0,1); TINTS.append((t.reshape(ID.shape),s['mat'])); continue
+    i=(w>.12)&(f>s['facing'])&(u[:,0]>=0)&(u[:,1]>=0)&(u[:,0]<m.shape[1]-1)&(u[:,1]<m.shape[0]-1); ID.ravel()[q[i]]=J['ids'][s['mat']]; RELIEF.ravel()[q[i]]=np.clip(w[i],0,1)
 lap('raster')
 # ----- paint
 if os.environ.get('KEEP_JOBS'): np.savez(sys.argv[1]+'.npz',P=P,N=N,ID=ID,M=M,E=E,B=B,ppm=ppm)
-work=lambda mats:paint.compose(P,N,ID.copy(),mats,M[...,0].copy(),np.clip((1-M[...,1]-.012)*4.5,0,1)*np.clip((M[...,2]-.38)*3,0,1),M[...,2].copy(),E,J['marks'],ppm,U,J['seed'])
+work=lambda mats:paint.compose(P,N,ID.copy(),mats,M[...,0].copy(),np.clip((1-M[...,1]-.012)*4.5,0,1)*np.clip((M[...,2]-.38)*3,0,1),M[...,2].copy(),E,J['marks'],ppm,U,J['seed'],RELIEF,[(t,mats[J['ids'][n]]['color']) for t,n in TINTS])
 col,orm,h,mask=work(J['mats'])
 L=np.linalg.norm(B,axis=2); B=np.where(L[...,None]>.3,B/np.maximum(L,1e-6)[...,None],(0,0,1)).astype(np.float32); B[~mask]=(0,0,1)
 nor=paint.blend_normals(B,paint.height_normal(h,mask,ID,ppm)); lap('paint')
