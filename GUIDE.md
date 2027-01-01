@@ -39,7 +39,7 @@ finish('Name',{'Walk':(walk,36)},size=4.,max_tris=80000)
 - Every shape takes `sharp=degrees` (edges above it stay crisp) and `tag='soft'` (all smooth). Outlines run counter-clockwise; faces are turned outwards by themselves.
 
 ### Materials
-`material(name, like, color=, rough=, metal=, wear=, chips=, rust=, dirt=, dust=, scratch=, streaks=, pattern=, pscale=, ...)`. Ready: paint, steel, bright, black, rubber, heat (blued exhaust), copper, grille, tissue, bone. Patterns: grille, knurl, ribs, leather, weave, veins. See `kit/paint.py` for all keys.
+`material(name, like, color=, rough=, metal=, wear=, chips=, rust=, dirt=, dust=, scratch=, streaks=, pattern=, pscale=, ...)`. Ready: paint, steel, bright, black, rubber, heat (blued exhaust), copper, grille, tissue, bone. Patterns: grille, knurl, ribs, leather, weave, veins, lace, strands. See `kit/paint.py` for all keys.
 - `glass(name,color,rough,ior,thickness=,depth=)`: real transmission; `mode='blend'` for a plain see-through pane. **Liquid in a tank:** one closed glass surface with thickness and tint, and opaque things inside it. Do not put glass inside glass, most engines cannot show it.
 - `glow(name,color,strength,image)`: lamps and screens.
 - `sheet(atlas,size=,Coat_Weight=,Coat_Roughness=)`: a wet or lacquered sheet. Keep moist tissue on a sheet of its own.
@@ -76,6 +76,11 @@ F.mesh('mask'); F.y(.03,1.63)                         # the depth there, to set 
 - **Patterns on cloth.** Embroidery over a whole skirt is too much for raised pieces. `stencil(mask,camera(job,'front'),'thread',only='cloth')` throws a mask from the picture onto the model through that picture's camera: it lands where the picture shows it, costs no triangles, and stands out by `lift` metres of the material (`relief_of(mask)` rounds the threads). Anything flat works as a mask, also a repeating tile as large as the picture. Later stencils only see what earlier ones left: after a damask, give the embroidery `only='cloth'` and once more `only='damask'`.
 - **Make-up and soft colour.** The same with `tint=True` mixes in the colour of a material as strongly as the mask says and keeps the surface: blush, eye shadow.
 - **Noses.** `F.ridge(line,width,depth)` builds one along measured heights `[(z,y),...]`; `bump` adds the wings. This replaces a single `bump` for anything longer than a button nose.
+- **Hair, fur, fringes.** `material('hair',pattern='strands',pscale=.0027,round=False,...)` draws fine strands and broader locks along `piece(...,flow=places)`. `flow` gives every vertex a place in "strand space": fast across the strands, slowly along them. For a rolled curl that is (distance along the roll, small circle round it), for hair combed upwards (angle round the head times its radius, small, height times .02). Build smooth locks and leave the strands to the material: ridges made of geometry look like carved stone. Where the flow jumps, let a crease or another lock cover it.
+- **Woven gold and brocade.** Too fine to trace: take how much yellower the cloth is than its surroundings (Lab b minus its own blur) and use it with `tint=True`. It follows the real pattern and does not repeat like a tile.
+- **Draped folds** open like pockets: a quick rise at the upper lip, then a slow fall back to the next one. Equal round rolls look like tyres.
+- `follow=True` lays a flat pattern (lace, weave) along `flow` too, so it bends with a pleated frill. `round=False` switches off the baked rounding for thin sheets lying close together, where it only makes dark specks.
+- `F.ridge(...,soft=.02)` lets a nose grow out of the face without an edge; use it for people, the form without `soft` for masks.
 - Material pattern `lace`: a net with rosettes, for frills and edges. Scallops belong in the shape.
 - Large sheets need memory: with several of 3072 or more set `SHEETS_AT_ONCE=2`, or a sheet is killed without a message.
 

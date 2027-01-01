@@ -78,9 +78,12 @@ class Field:
     def bump(s,x,z,y,rx,rz,depth,blend=.004):
         """a round form of its own, tip at (x,y,z), falling back by `depth` at its rim: nose, nostril wing, boss"""
         d=np.hypot((s.X-x)/rx,(s.Z-z)/rz); b=np.where(d<1.4,y+depth*d**2.4,9.); h=np.clip(.5+.5*(b-s.Y)/blend,0,1); s.Y=b*(1-h)+s.Y*h-blend*h*(1-h); return s
-    def ridge(s,line,width,depth,blend=.003,power=2.1):
-        """a nose: `line` lists (z,y) from the brow down to the lip, `width` the half width at each of these heights, `depth` how far the flanks fall back there"""
+    def ridge(s,line,width,depth,blend=.003,power=2.1,soft=0.):
+        """a nose: `line` lists (z,y) from the brow down to the lip, `width` the half width at each of these heights, `depth` how far the flanks fall back there.
+        soft: 0 a ridge with flanks that meet the face in a fold; above 0 it grows out of the face without an edge, this many metres of fading above its upper end (`depth` is not used then)"""
         o=np.argsort([a for a,_ in line]); from scipy.interpolate import PchipInterpolator as C; z=np.array(line)[o,0]; f=lambda v:C(z,np.broadcast_to(np.array(v,float),(len(z),))[o])(np.clip(s.Z,z[0],z[-1])); b=f([a for _,a in line])+f(depth)*(s.X/f(width))**power
+        if soft:
+            y0=np.array([np.interp(v,s.Z[0],s.Y[np.abs(s.X[:,0]).argmin()]) for v in s.Z[0]]); A=np.maximum(0,y0[None]-f([a for _,a in line])); t=np.clip((z[-1]+soft-s.Z)/soft,0,1); t=t*t*(3-2*t)*np.clip((s.Z-z[0])/.002+1,0,1); s.Y=s.Y-A*t*np.exp(-np.abs(s.X/f(width))**power); return s
         b=b+np.maximum(0,np.maximum(z[0]-s.Z,s.Z-z[-1]))*9; h=np.clip(.5+.5*(b-s.Y)/blend,0,1); s.Y=b*(1-h)+s.Y*h-blend*h*(1-h); return s
     def cut(s,outline): s.C=np.maximum(s.C,-s.inside(outline,False)); return s       # opening: eye, mouth
     def border(s,outline): s.C=np.maximum(s.C,s.inside(outline,False)); return s     # everything outside goes

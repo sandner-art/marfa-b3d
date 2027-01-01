@@ -8,7 +8,9 @@ BASE=dict(color=(.4,.4,.4),rough=.5,metal=0.,vary=.3,hue=.06,       # flat look 
     peel=.3,grain=0.,brushed=0.,cast=0.,                            # fine relief: paint skin, noise, brushed lines, casting
     wear=0.,bare=(.72,.71,.69),primer=None,chips=0.,patches=0.,                # what shows on worn convex edges and in chips; patches: 0..1 rust breaking through on open faces
     rust=0.,dirt=.6,dust=.3,streaks=0.,oil=0.,scratch=.4,           # what lies on top
-    pattern=None,pscale=.021,pdepth=.004,                           # grille, knurl, ribs, leather, weave, veins, lace
+    pattern=None,pscale=.021,pdepth=.004,                           # grille, knurl, ribs, leather, weave, veins, lace, strands (hair, follows piece(flow=...))
+    round=True,                                                     # baked rounding of edges; off for thin sheets close together (feathers, lace, hair), where it only makes noise
+    follow=False,                                                   # lay a flat pattern along piece(flow=...), such as the length and width of a pleated frill, instead of along the axes
     lift=0.,                                                        # metres that a stencilled or patched material stands out (embroidery)
     heat=None,cavity=None,cavity_amount=.8)                         # heat tint along z (z0,z1); colour of the recesses
 MATS={}
@@ -75,7 +77,7 @@ def _scratches(H,W,ppu,seed):
         cv2.polylines(S,[np.round(q*8).astype(np.int32)],False,float(v),1,cv2.LINE_AA,3)
     return S
 
-def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0,relief=None,tints=()):
+def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0,relief=None,tints=(),flow=None):
     """P,N: HxWx3; ID: HxW index into mats, -1 empty; ao, convex, cavity: HxW 0..1; flat: 1 on real bevel faces.
     Returns base colour (sRGB), occlusion/roughness/metal, height in metres, mask."""
     H,W=ID.shape; mask=ID>=0; ix=np.flatnonzero(mask.ravel()); g=lambda a:a.reshape(H*W,-1)[ix].squeeze()
@@ -106,7 +108,7 @@ def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0,relief=No
             cs=np.array([(.40,.35,.31),(.55,.47,.36),(.60,.52,.38),(.60,.47,.32),(.54,.38,.30),(.42,.34,.40),(.34,.37,.46),(.24,.23,.23)]); base[s]=np.stack([np.interp(t,xp,cs[:,k]) for k in range(3)],1)*(.85+.35*fin[s])[:,None]
         k=m['pattern']; sc=m['pscale']; dp=m['pdepth']*unit
         if not k: continue
-        u,v=dominant(p[s],n[s]); u,v=u/sc,v/sc
+        u,v=dominant(p[s],n[s]) if flow is None or not m['follow'] else (g(flow)[s][:,:2]/unit).T; u,v=u/sc,v/sc
         if k=='grille':
             r=np.sqrt(3.); hd=lambda x,y:np.hypot((x+.5)%1-.5,(y/r+.5)%1*r-r/2); ho=1-sst(.34,.42,np.minimum(hd(u,v),hd(u+.5,v+r/2)))
             base[s]=base[s]*(1.3*(1-ho))[:,None]+.015*ho[:,None]; met[s]*=1-ho; h[s]-=dp*ho
@@ -121,7 +123,10 @@ def compose(P,N,ID,mats,ao,convex,cavity,flat,marks,ppm,unit=1.,seed=0,relief=No
         elif k=='lace':     # a fine net with rosettes worked into it
             r=np.sqrt(3.); hd=lambda x,y:np.hypot((x+.5)%1-.5,(y/r+.5)%1*r-r/2); ho=1-sst(.22,.36,np.minimum(hd(u,v),hd(u+.5,v+r/2)))
             U,V_=u/9,v/9; V_=V_+.5*(np.floor(U)%2); x,y=(U%1)-.5,(V_%1)-.5; q=np.hypot(x,y); t=np.arctan2(y,x); full=np.maximum(1-sst(.0,.05,np.abs(q-.27)-.10*np.abs(np.cos(2.5*t))+.03),1-sst(.07,.10,q)); ho=ho*(1-full)
-            base[s]*=(1-.45*ho-.08*(1-full))[:,None]; h[s]+=dp*(.55*full+.45*(1-ho)); cav[s]=np.maximum(cav[s],.35*ho)
+            base[s]*=(1-.30*ho-.07*(1-full))[:,None]; h[s]+=dp*(.55*full+.45*(1-ho)); cav[s]=np.maximum(cav[s],.30*ho)
+        elif k=='strands':  # hair, fur, fringe: fine strands and broader locks along the direction given by piece(flow=...)
+            q=(p0[s] if flow is None else g(flow)[s])/(sc*unit); f1=vnoise(q*.9+7); f2=vnoise(q*2.1+19); lk=vnoise(q*.23+31); t=.45*f1+.35*f2+.20*lk; dk=1-sst(.22,.46,.55*f1+.45*lk)
+            base[s]*=(1+.34*(t-.5)+.20*(lk-.5))[:,None]; h[s]+=dp*(t+.9*lk-.5*dk); cav[s]=np.maximum(cav[s],.85*dk); rough[s]+=.16*(f2-.5)
         elif k=='veins':
             wv=p[s]+.06*np.stack([fbm(p[s],7,2,o) for o in(3.,8.,13.)],1); q=np.abs(fbm(wv,9.,2,71.)-.5); w=(1-sst(.006,.022,q))*sst(.45,.6,med[s])
             mixc=np.array((.45,.08,.10),np.float32); base[s]=base[s]*(1-.6*w[:,None])+mixc*.6*w[:,None]; h[s]+=dp*.5*w; rough[s]-=.08*w
