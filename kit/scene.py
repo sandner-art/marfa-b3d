@@ -5,7 +5,7 @@ from mathutils import Matrix,Vector
 from mathutils.bvhtree import BVHTree
 from . import shape,paint,marks
 from .shape import *
-from .shape import PIECES,STACK,MARKS,AREAS,DECALS,RAWMATS,BEVEL_HOOK,REDUCE_HOOK
+from .shape import PIECES,STACK,MARKS,AREAS,STENCILS,DECALS,RAWMATS,BEVEL_HOOK,REDUCE_HOOK
 from .paint import material
 from .mesh import link,activate,raw_mesh,corner_normals,face_normals
 KIT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT=os.environ.get('JOB_DIR','.'); T0=time.time(); RAW={}; SHEETS={}; BONES={}; REPORT={}
@@ -81,7 +81,7 @@ def version(name,**changes):
     bad=[k for k in changes if k not in paint.MATS and k not in RAW]
     if bad: raise ValueError(f'version {name}: no material called {bad}; there are {sorted(paint.MATS)+sorted(RAW)}')
     VERSIONS[name]=changes; return name
-RELIEF=('peel','grain','brushed','cast','pattern','pscale','pdepth')
+RELIEF=('peel','grain','brushed','cast','pattern','pscale','pdepth','lift','round','follow')
 def show_version(name):
     """puts the pictures and light colours of a version (None: the first one) on the model"""
     ch=VERSIONS.get(name,{})
@@ -155,10 +155,10 @@ def textures(unit,size,spp,round_,seed,budget):
     names=[a for a in dict.fromkeys(p['atlas'] for p in PIECES) if any(p['atlas']==a and p['src'] is None and p['mat'] not in RAWMATS and p['f'] for p in PIECES)]; mats=list(paint.MATS); os.makedirs(OUT+'/tex',exist_ok=True); jobs=[]
     solid=[p for p in PIECES if p['mat'] not in RAWMATS and p['f']]; slim=lambda p:dict(v=p['v'],f=p['f'])
     for at in names:
-        ps=[p for p in solid if p['atlas']==at and p['src'] is None]; ids=set(map(id,ps)); ar=[a for a in AREAS if a[0]==at]; used=sorted({p['mat'] for p in ps}|{a[3] for a in ar}); s=SHEETS.get(at,{}); sz=s.get('size',size)
-        J=dict(atlas=at,size=sz,unit=unit,spp=spp,round=round_,cage=.02,mask_div=s.get('mask_div',2),seed=seed+sum(map(ord,at)),out=OUT+'/tex',mats=[paint.MATS[m] for m in used],ids={m:i for i,m in enumerate(used)},marks=[m for m in MARKS if m[1]==at],areas=ar,
-               pieces=[dict(slim(p),mat=p['mat'],edge=p['edge'],tag=p['tag'],hi=p['hi'],detail=p['detail'],sym=p.get('sym'),cos=p.get('cos')) for p in ps],occluders=[slim(p) for p in solid if id(p) not in ids])
-        geo=dict(J,mats=0,ids=0,marks=0,areas=0,seed=0,out=0,pieces=[{k:v for k,v in p.items() if k!='mat'} for p in J['pieces']]); J['shape_key']=hashlib.sha1(pickle.dumps(geo)+b''.join(open(f'{KIT}/kit/{n}.py','rb').read() for n in('worker','mesh','unwrap'))).hexdigest()
+        ps=[p for p in solid if p['atlas']==at and p['src'] is None]; ids=set(map(id,ps)); ar=[a for a in AREAS if a[0]==at]; st=[a for a in STENCILS if a['atlas']==at]; used=sorted({p['mat'] for p in ps}|{a[3] for a in ar}|{a['mat'] for a in st}); s=SHEETS.get(at,{}); sz=s.get('size',size)
+        J=dict(atlas=at,size=sz,unit=unit,spp=spp,round=round_,cage=.02,mask_div=s.get('mask_div',2),seed=seed+sum(map(ord,at)),out=OUT+'/tex',mats=[paint.MATS[m] for m in used],ids={m:i for i,m in enumerate(used)},marks=[m for m in MARKS if m[1]==at],areas=ar,stencils=st,
+               pieces=[dict(slim(p),mat=p['mat'],edge=p['edge'],tag=p['tag'],hi=p['hi'],flow=p.get('flow'),detail=p['detail'],sym=p.get('sym'),cos=p.get('cos')) for p in ps],occluders=[slim(p) for p in solid if id(p) not in ids])
+        geo=dict(J,mats=0,ids=0,marks=0,areas=0,stencils=0,seed=0,out=0,pieces=[{k:v for k,v in p.items() if k not in('mat','flow')} for p in J['pieces']]); J['shape_key']=hashlib.sha1(pickle.dumps(geo)+b''.join(open(f'{KIT}/kit/{n}.py','rb').read() for n in('worker','mesh','unwrap'))).hexdigest()
         J['versions']={v:[dict(paint.MATS[m],**{a:b for a,b in c.get(m,{}).items() if a not in RELIEF}) for m in used] for v,c in VERSIONS.items()}
         raw=pickle.dumps(J); src=b''.join(open(f'{KIT}/kit/{n}.py','rb').read() for n in('paint','worker','mesh','unwrap')); h=hashlib.sha1(raw+src).hexdigest(); fn=f'{OUT}/tex/{at}.pkl'; jobs.append((at,ps,fn,h,raw))
     run=[]; todo=[]

@@ -23,10 +23,10 @@ BEVEL_HOOK = [None]     # set by kit.scene: (verts, faces, width, segments) -> v
 class Ctx: pass
 X=Ctx()
 RAWMATS=set()   # materials that are not baked (glass, screens, decals)
-PIECES=[]; STACK={}; MARKS=[]; DECALS=[]; AREAS=[]
+PIECES=[]; STACK={}; MARKS=[]; DECALS=[]; AREAS=[]; STENCILS=[]
 def clear():
     X.M=np.eye(4); X.bone='Root'; X.group='Body'; X.atlas='A'; X.mirror=False; X.detail=1.
-    PIECES.clear(); STACK.clear(); MARKS.clear(); AREAS.clear(); DECALS.clear()
+    PIECES.clear(); STACK.clear(); MARKS.clear(); AREAS.clear(); STENCILS.clear(); DECALS.clear()
 clear()
 class use:
     def __init__(s,M=None,**k): s.M=M; s.k=k
@@ -39,12 +39,13 @@ class use:
 def swap(n): return n[:-2]+'.R' if n.endswith('.L') else n[:-2]+'.L' if n.endswith('.R') else n
 def swapg(n): return n[:-2]+'_R' if n.endswith('_L') else n
 
-def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,bone=None,hi=None,sharp=None):
+def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,bone=None,hi=None,sharp=None,flow=None):
     """The one place where parts are made.
     mat     material name; bevel real bevel width in metres (thin ones are left to the baked rounding)
     stack   name: equal parts with this name share one piece of texture (bolts, links)
-    w       per-vertex {bone: weight} for soft parts (hoses); sharp degrees above which an edge stays crisp (52); hi (verts, faces) dense form baked onto this part"""
-    v=np.asarray(v,float); f=[tuple(int(i) for i in q) for q in f]
+    w       per-vertex {bone: weight} for soft parts (hoses); sharp degrees above which an edge stays crisp (52); hi (verts, faces) dense form baked onto this part
+    flow    per-vertex place in "strand space", metres (or a function of the vertices): moves fast across the strands, slowly along them. Pattern 'strands' follows it"""
+    v=np.asarray(v,float); f=[tuple(int(i) for i in q) for q in f]; flow=np.asarray(flow(v) if callable(flow) else flow,np.float32) if flow is not None else None
     if orient:
         c=v.mean(0); s=0.
         for q in f:
@@ -63,7 +64,7 @@ def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,b
         if hi is not None: hi=(hi[0],[q[::-1] for q in hi[1]])
     v=xf(M,v); hi=None if hi is None else (xf(M,hi[0]),hi[1])
     bone=bone or X.bone
-    P=dict(v=v,f=f,mat=mat,bone=bone,group=X.group,atlas=X.atlas,w=w,uv=uv,src=None,tag=tag,rev=False,edge=edge,hi=hi,detail=X.detail,cos=sharp and math.cos(math.radians(sharp)))
+    P=dict(v=v,f=f,mat=mat,bone=bone,group=X.group,atlas=X.atlas,w=w,uv=uv,src=None,tag=tag,rev=False,edge=edge,hi=hi,flow=flow,detail=X.detail,cos=sharp and math.cos(math.radians(sharp)))
     if stack:
         key=(stack,X.atlas,len(v),len(f),mat)
         if key in STACK: P['src']=STACK[key]
@@ -85,6 +86,12 @@ def patch(F,poly,mat,depth=1.,facing=.3,only=None):
     """gives the surface below a flat outline another material: leather panel, painted stripe, knurled patch.
     F: frame whose +Z looks at the surface; poly: outline in it; only: change just this material"""
     AREAS.append((X.atlas,np.linalg.inv(X.M@F),np.asarray(poly,float),mat,depth,facing,only))
+def stencil(mask,cam,mat,only=None,facing=.15,size=None,tint=False):
+    """lays a pattern from a picture onto the surface as another material: embroidery, damask, a printed sign. It costs no triangles.
+    mask: 2D array 0..1 (kit.trace.traced gives one), values between 0 and 1 are its height, times the material's `lift`.
+    cam: how the pattern is thrown onto the model, a 3x4 matrix that turns a place into picture pixels (kit.trace.camera), only: change just this material.
+    tint: keep the material and only mix in the colour of `mat`, as strongly as the mask says: blush, eye shadow, a faded print"""
+    m=np.asarray(mask,np.float32); STENCILS.append(dict(atlas=X.atlas,mask=m if tint else m/max(float(m.max()),1e-6),cam=np.asarray(cam,float)@np.linalg.inv(X.M),size=size or (m.shape[1]/4,m.shape[0]/4),mat=mat,only=only,facing=facing,tint=tint))
 def loft(loops,mat,cap0=True,cap1=True,closed=False,**k):
     n=len(loops[0]); v=np.concatenate([np.asarray(l,float) for l in loops]); f=[]; m=len(loops)
     for a in range(m if closed else m-1):
