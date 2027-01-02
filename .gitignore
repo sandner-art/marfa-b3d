@@ -8,6 +8,7 @@ jobs/*/*.blend*
 jobs/*/tex/
 jobs/*/r[0-9]*.json
 jobs/*/child.json
+jobs/*/modules.json
 jobs/*/*.jpg
 jobs/*/*.png
 # reference pictures are not published here
