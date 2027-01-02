@@ -36,6 +36,7 @@ finish('Name',{'Walk':(walk,36)},size=4.,max_tris=80000)
 - `mark(kind,points,normal,width)`: kinds groove, slot, gouge, dent, weld; costs no triangles
 - `patch(F,outline,mat,only=)`: another material inside an outline on the surface below
 - `kit.relief`: half bodies from traced side-view outlines (the comments in `kit/relief.py` explain it)
+- `piece(...,chart=places)`: your own flat layout, for every face the 2D places of its corners in metres. Folded or strongly bent grids need it, because the automatic unwrap lays them on top of themselves
 - Every shape takes `sharp=degrees` (edges above it stay crisp) and `tag='soft'` (all smooth). Outlines run counter-clockwise; faces are turned outwards by themselves.
 
 ### Materials
