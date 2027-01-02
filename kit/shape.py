@@ -39,12 +39,13 @@ class use:
 def swap(n): return n[:-2]+'.R' if n.endswith('.L') else n[:-2]+'.L' if n.endswith('.R') else n
 def swapg(n): return n[:-2]+'_R' if n.endswith('_L') else n
 
-def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,bone=None,hi=None,sharp=None,flow=None):
+def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,bone=None,hi=None,sharp=None,flow=None,chart=None):
     """The one place where parts are made.
     mat     material name; bevel real bevel width in metres (thin ones are left to the baked rounding)
     stack   name: equal parts with this name share one piece of texture (bolts, links)
     w       per-vertex {bone: weight} for soft parts (hoses); sharp degrees above which an edge stays crisp (52); hi (verts, faces) dense form baked onto this part
-    flow    per-vertex place in "strand space", metres (or a function of the vertices): moves fast across the strands, slowly along them. Pattern 'strands' follows it"""
+    flow    per-vertex place in "strand space", metres (or a function of the vertices): moves fast across the strands, slowly along them. Pattern 'strands' follows it
+    chart   a flat layout of its own: for every face the 2D places of its corners, in metres. Use it for folded or strongly bent grids, which the automatic unwrap lays on top of themselves"""
     v=np.asarray(v,float); f=[tuple(int(i) for i in q) for q in f]; flow=np.asarray(flow(v) if callable(flow) else flow,np.float32) if flow is not None else None
     if orient:
         c=v.mean(0); s=0.
@@ -54,17 +55,19 @@ def piece(v,f,mat,bevel=0,seg=1,stack=None,w=None,uv=None,orient=True,tag=None,b
         if s<0:
             f=[q[::-1] for q in f]
             if uv is not None: uv=[u[::-1] for u in uv]
+            if chart is not None: chart=[c[::-1] for c in chart]
             if hi is not None: hi=(hi[0],[tuple(q)[::-1] for q in hi[1]])
     edge=[False]*len(f)
-    if bevel and BEVEL_HOOK[0] is not None and uv is None and w is None: v,f,edge=BEVEL_HOOK[0](v,f,bevel,seg)
+    if bevel and BEVEL_HOOK[0] is not None and uv is None and w is None and chart is None: v,f,edge=BEVEL_HOOK[0](v,f,bevel,seg)
     M=X.M
     if np.linalg.det(M[:3,:3])<0:
         f=[q[::-1] for q in f]
         if uv is not None: uv=[u[::-1] for u in uv]
+        if chart is not None: chart=[c[::-1] for c in chart]
         if hi is not None: hi=(hi[0],[q[::-1] for q in hi[1]])
     v=xf(M,v); hi=None if hi is None else (xf(M,hi[0]),hi[1])
     bone=bone or X.bone
-    P=dict(v=v,f=f,mat=mat,bone=bone,group=X.group,atlas=X.atlas,w=w,uv=uv,src=None,tag=tag,rev=False,edge=edge,hi=hi,flow=flow,detail=X.detail,cos=sharp and math.cos(math.radians(sharp)))
+    P=dict(v=v,f=f,mat=mat,bone=bone,group=X.group,atlas=X.atlas,w=w,uv=uv,src=None,tag=tag,rev=False,edge=edge,hi=hi,flow=flow,chart=chart,detail=X.detail,cos=sharp and math.cos(math.radians(sharp)))
     if stack:
         key=(stack,X.atlas,len(v),len(f),mat)
         if key in STACK: P['src']=STACK[key]

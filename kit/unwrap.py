@@ -58,6 +58,9 @@ def _patches(v,F,N,A,nb,limit=.55):
         n=m/np.linalg.norm(m); x=np.cross((0,0,1.) if abs(n[2])<.9 else (0,1.,0),n); x/=np.linalg.norm(x); y=np.cross(n,x); out.append((faces,[np.stack([v[list(F[f])]@x,v[list(F[f])]@y],1) for f in faces]))
     return out
 def islands(p):
+    if p.get('chart') is not None:      # laid out by the script: one island
+        C=[np.asarray(c,float) for c in p['chart']]; assert [len(c) for c in C]==[len(q) for q in p['f']],'chart does not fit the faces'; s=sum(np.sum(c[:,0]*np.roll(c[:,1],-1)-np.roll(c[:,0],-1)*c[:,1]) for c in C)
+        return [(list(range(len(C))),[c*(1,1 if s>0 else -1) for c in C])],[]
     v,F=p['v'],p['f']; N,A=face_normals(p); A=A/2; A=np.where(A>1e-9*max(A.max(),1e-15),A,0.); flat=[i for i in range(len(F)) if A[i]<=0]; ed={}     # faces without area get no island
     nb=[[] for _ in F]
     for i,q in enumerate(F):

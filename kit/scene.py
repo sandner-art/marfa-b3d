@@ -147,7 +147,7 @@ def cull(unit,rays=32):
         if not all(keep): kept[i]=keep
     for i,p in enumerate(PIECES):
         k=kept.get(i) or (kept.get(p['src']) if p['rev'] else None)
-        if k: rem+=sum(len(q)-2 for q,a in zip(p['f'],k) if not a); p['f']=[q for q,a in zip(p['f'],k) if a]; p['edge']=[q for q,a in zip(p['edge'],k) if a]; p.pop('cn',None)
+        if k: rem+=sum(len(q)-2 for q,a in zip(p['f'],k) if not a); p['f']=[q for q,a in zip(p['f'],k) if a]; p['edge']=[q for q,a in zip(p['edge'],k) if a]; p['chart']=p.get('chart') and [q for q,a in zip(p['chart'],k) if a]; p.pop('cn',None)
     log('removed',rem,'buried triangles')
 
 # ---------- texture sheets
@@ -157,7 +157,7 @@ def textures(unit,size,spp,round_,seed,budget):
     for at in names:
         ps=[p for p in solid if p['atlas']==at and p['src'] is None]; ids=set(map(id,ps)); ar=[a for a in AREAS if a[0]==at]; st=[a for a in STENCILS if a['atlas']==at]; used=sorted({p['mat'] for p in ps}|{a[3] for a in ar}|{a['mat'] for a in st}); s=SHEETS.get(at,{}); sz=s.get('size',size)
         J=dict(atlas=at,size=sz,unit=unit,spp=spp,round=round_,cage=.02,mask_div=s.get('mask_div',2),seed=seed+sum(map(ord,at)),out=OUT+'/tex',mats=[paint.MATS[m] for m in used],ids={m:i for i,m in enumerate(used)},marks=[m for m in MARKS if m[1]==at],areas=ar,stencils=st,
-               pieces=[dict(slim(p),mat=p['mat'],edge=p['edge'],tag=p['tag'],hi=p['hi'],flow=p.get('flow'),detail=p['detail'],sym=p.get('sym'),cos=p.get('cos')) for p in ps],occluders=[slim(p) for p in solid if id(p) not in ids])
+               pieces=[dict(slim(p),mat=p['mat'],edge=p['edge'],tag=p['tag'],hi=p['hi'],flow=p.get('flow'),chart=p.get('chart'),detail=p['detail'],sym=p.get('sym'),cos=p.get('cos')) for p in ps],occluders=[slim(p) for p in solid if id(p) not in ids])
         geo=dict(J,mats=0,ids=0,marks=0,areas=0,stencils=0,seed=0,out=0,pieces=[{k:v for k,v in p.items() if k not in('mat','flow')} for p in J['pieces']]); J['shape_key']=hashlib.sha1(pickle.dumps(geo)+b''.join(open(f'{KIT}/kit/{n}.py','rb').read() for n in('worker','mesh','unwrap'))).hexdigest()
         J['versions']={v:[dict(paint.MATS[m],**{a:b for a,b in c.get(m,{}).items() if a not in RELIEF}) for m in used] for v,c in VERSIONS.items()}
         raw=pickle.dumps(J); src=b''.join(open(f'{KIT}/kit/{n}.py','rb').read() for n in('paint','worker','mesh','unwrap')); h=hashlib.sha1(raw+src).hexdigest(); fn=f'{OUT}/tex/{at}.pkl'; jobs.append((at,ps,fn,h,raw))
